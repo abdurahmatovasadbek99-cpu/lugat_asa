@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lug'at</title>
+<style>
+  body { background:#cfe8f3; font-family:Arial; text-align:center; margin:0; padding:15px; }
+  h1, h2 { color:darkblue; }
+  button { font-size:18px; margin:5px; padding:10px 16px; border-radius:8px; border:1px solid #888; }
+  input { font-size:18px; padding:8px; margin:4px; width:70%; max-width:300px; }
+  .qator { background:white; border-radius:8px; margin:6px auto; padding:8px; max-width:400px; font-size:20px; }
+  #soz { font-size:36px; margin:15px; }
+</style>
+</head>
+<body>
+<h1>Lug'at</h1>
+<div id="app"></div>
+
+<script>
+var data = {};
+var unit = "";
+var togri = "";
+var tanlov = [];
+
+function yukla() {
+  try { data = JSON.parse(localStorage.getItem("lugat")) || {}; } catch (e) { data = {}; }
+  if (Object.keys(data).length == 0) data = { "Unit 1": [] };
+}
+function saqla() {
+  try { localStorage.setItem("lugat", JSON.stringify(data)); } catch (e) {}
+}
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function show(h) { document.getElementById("app").innerHTML = h; }
+function gapir(s) {
+  var o = new SpeechSynthesisUtterance(s);
+  o.lang = "en-US";
+  speechSynthesis.speak(o);
+}
+
+function menyu() {
+  var k = Object.keys(data), h = "<h2>Unitlar</h2>";
+  for (var i = 0; i < k.length; i++) {
+    h += '<button onclick="ochish(' + i + ')">' + esc(k[i]) + " (" + data[k[i]].length + "/40)</button><br>";
+  }
+  h += '<p><input id="yn" placeholder="Yangi unit nomi"><br><button onclick="yangiUnit()">➕ Unit qo\'shish</button></p>';
+  show(h);
+}
+function yangiUnit() {
+  var n = document.getElementById("yn").value.trim();
+  if (n && !data[n]) { data[n] = []; saqla(); }
+  menyu();
+}
+function ochish(i) { unit = Object.keys(data)[i]; unitKorsat(); }
+
+function unitKorsat() {
+  var w = data[unit];
+  var h = "<h2>" + esc(unit) + " (" + w.length + "/40)</h2>";
+  if (w.length < 40) {
+    h += '<input id="en" placeholder="Inglizcha so\'z"><br><input id="uz" placeholder="Tarjimasi"><br>';
+    h += '<button onclick="eshit()">🔊 Eshit</button><button onclick="qosh()">➕ Qo\'shish</button>';
+  } else {
+    h += "<p>Unit to'ldi (40/40)</p>";
+  }
+  h += '<p id="xabar"></p>';
+  h += '<button onclick="oyin1()">🎮 Tarjimani top</button><button onclick="oyin2()">⌨️ Inglizchasini yoz</button><br>';
+  for (var j = 0; j < w.length; j++) {
+    h += '<div class="qator">' + esc(w[j][0]) + " - " + esc(w[j][1]) +
+         ' <button onclick="sayla(' + j + ')">🔊</button><button onclick="ochir(' + j + ')">✕</button></div>';
+  }
+  h += '<br><button onclick="menyu()">⬅ Unitlar</button>';
+  show(h);
+}
+function eshit() {
+  var s = document.getElementById("en").value.trim();
+  if (s) gapir(s);
+}
+function qosh() {
+  var en = document.getElementById("en").value.trim();
+  var uz = document.getElementById("uz").value.trim();
+  if (!en || !uz) { document.getElementById("xabar").innerText = "Ikkala qatorni to'ldiring"; return; }
+  if (data[unit].length >= 40) return;
+  data[unit].push([en, uz]);
+  saqla();
+  unitKorsat();
+}
+function sayla(j) { gapir(data[unit][j][0]); }
+function ochir(j) { data[unit].splice(j, 1); saqla(); unitKorsat(); }
+
+function oyin1() {
+  var w = data[unit];
+  if (w.length < 2) { document.getElementById("xabar").innerText = "O'yin uchun kamida 2 ta so'z kiriting"; return; }
+  var t = w[Math.floor(Math.random() * w.length)];
+  togri = t[1];
+  tanlov = [t[1]];
+  for (var k = 0; k < 50 && tanlov.length < Math.min(4, w.length); k++) {
+    var r = w[Math.floor(Math.random() * w.length)][1];
+    if (tanlov.indexOf(r) == -1) tanlov.push(r);
+  }
+  tanlov.sort(function () { return Math.random() - 0.5; });
+  var h = "<h2>" + esc(unit) + '</h2><div id="soz">' + esc(t[0]) + "</div>";
+  for (var i = 0; i < tanlov.length; i++) {
+    h += '<button onclick="tek1(' + i + ')">' + esc(tanlov[i]) + "</button>";
+  }
+  h += '<p id="natija"></p><button onclick="unitKorsat()">⬅ Orqaga</button>';
+  show(h);
+  gapir(t[0]);
+}
+function tek1(i) {
+  if (tanlov[i] == togri) {
+    document.getElementById("natija").innerText = "✅ To'g'ri!";
+    setTimeout(oyin1, 1000);
+  } else {
+    document.getElementById("natija").innerText = "❌ Qayta urinib ko'ring";
+  }
+}
+
+function oyin2() {
+  var w = data[unit];
+  if (w.length < 1) { document.getElementById("xabar").innerText = "Avval so'z kiriting"; return; }
+  var t = w[Math.floor(Math.random() * w.length)];
+  togri = t[0];
+  var h = "<h2>" + esc(unit) + '</h2><div id="soz">' + esc(t[1]) + "</div>";
+  h += '<input id="javob" placeholder="Inglizchasini yozing"><br>';
+  h += '<button onclick="tek2()">Tekshir</button><button onclick="gapir(togri)">🔊 Eshit</button>';
+  h += '<p id="natija"></p><button onclick="unitKorsat()">⬅ Orqaga</button>';
+  show(h);
+}
+function tek2() {
+  var j = document.getElementById("javob").value.trim().toLowerCase();
+  if (j == togri.toLowerCase()) {
+    document.getElementById("natija").innerText = "✅ To'g'ri!";
+    gapir(togri);
+    setTimeout(oyin2, 1200);
+  } else {
+    document.getElementById("natija").innerText = "❌ Qayta urinib ko'ring";
+  }
+}
+
+yukla();
+menyu();
+</script>
+</body>
+</html>
