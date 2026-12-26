@@ -69,6 +69,16 @@ function card(p) {
     like.disabled = false;
   };
   a.append(el("div", "name", p.author), img, like);
+  if (p.mine) {
+    const del = el("button", "like", "🗑 O‘chirish");
+    del.onclick = () => tg.showConfirm("Post o‘chirilsinmi?", async ok => {
+      if (!ok) return;
+      del.disabled = true;
+      try { await call("delete", { post_id: p.id }); await load(); }
+      catch (e) { del.disabled = false; tg.showAlert(e.message); }
+    });
+    a.append(del);
+  }
   if (p.caption) a.append(el("p", "", p.caption));
   return a;
 }
