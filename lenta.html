@@ -225,7 +225,7 @@ async function load() {
   try {
     const reels = of === "reels";
     let { posts } = await call("feed", { of: reels ? "" : of, n: reels ? 200 : n });
-    if (reels) posts = posts.filter(p => p.image_url.endsWith(".mp4"));
+    if (reels) posts = posts.filter(p => p.image_url.endsWith(".mp4")).sort((x, y) => !!x.seen - !!y.seen);
     $("more").hidden = reels || posts.length < n;
     $("title").textContent = of === "follow" ? "Obunalar" : reels ? "Reels" : "";
     const profile = of && of !== "follow" && !reels;
