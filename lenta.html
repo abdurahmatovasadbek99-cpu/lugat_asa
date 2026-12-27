@@ -25,6 +25,7 @@ h3{margin:4px 12px}
 .add button{background:none;color:var(--ac)}
 #prof{text-align:center;padding:0 12px 10px}
 #prof img{width:88px;height:88px;border-radius:50%;object-fit:cover;margin:auto}
+#prof .main{background:var(--ac);color:var(--acfg);border-radius:8px;padding:8px 16px;margin-top:6px}
 #prof input{width:100%;margin:6px 0}
 #feed.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
 #feed.grid img{aspect-ratio:1;object-fit:cover}
@@ -169,7 +170,10 @@ async function drawProfile(data = {}) {
     const input = el("input"), save = el("button", "x", "Saqlash");
     input.type = "text"; input.maxLength = 150; input.value = u.bio || ""; input.placeholder = "O‘zim haqimda";
     save.onclick = () => drawProfile({ bio: input.value }).catch(e => tg.showAlert(e.message));
-    box.append(input, save);
+    save.className = "main";
+    const edit = el("button", "main", "✏️ Tahrirlash");
+    edit.onclick = () => edit.replaceWith(input, save);
+    box.append(edit);
   } else if (u.username) {
     const write = el("button", "x", "💬 Yozish");
     write.onclick = () => tg.openTelegramLink("https://t.me/" + u.username);
