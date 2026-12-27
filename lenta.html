@@ -23,6 +23,11 @@ h3{margin:4px 12px}
 .x{background:none;color:var(--mut)}
 .add{display:flex;gap:6px;margin:8px 12px}
 .add button{background:none;color:var(--ac)}
+#prof{text-align:center;padding:0 12px 10px}
+#prof img{width:88px;height:88px;border-radius:50%;object-fit:cover;margin:auto}
+#prof input{width:100%;margin:6px 0}
+#feed.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+#feed.grid img{aspect-ratio:1;object-fit:cover}
 #status{text-align:center;color:var(--mut);padding:24px}
 #form{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px;background:var(--bg);border-top:1px solid #8884}
 input[type=text]{flex:1;min-width:0;font:16px system-ui;padding:8px;background:none;color:var(--fg);border:1px solid #8886;border-radius:8px}
@@ -31,9 +36,11 @@ input[type=text]{flex:1;min-width:0;font:16px system-ui;padding:8px;background:n
 </style>
 </head>
 <body>
-<header><button id="home" type="button">🏠 Lenta</button><button id="me" type="button">👤 Profilim</button></header>
+<header><button id="home" type="button">🏠 Lenta</button><button id="follows" type="button">⭐ Obunalar</button><button id="me" type="button">👤 Profilim</button></header>
 <h3 id="title"></h3>
+<section id="prof"></section>
 <main id="feed"></main>
+<button id="more" type="button" class="x" hidden>Yana ko‘rsatish ↓</button>
 <div id="status">Yuklanmoqda…</div>
 <form id="form">
   <label class="pick"><span id="pickText">Rasm</span><input id="file" type="file" accept="image/*" hidden></label>
@@ -117,18 +124,75 @@ function card(p) {
   };
   add.append(input, go);
   a.append(add);
+  const btn = (label, fn) => {
+    const b = el("button", "x", label);
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await fn(); } catch (e) { tg.showAlert(e.message); }
+      b.disabled = false;
+    };
+    return b;
+  };
+  if (p.reports) a.append(el("p", "", "⚠️ " + p.reports + " ta shikoyat"));
+  if (!p.own) a.append(
+    btn(p.followed ? "✓ Obuna bo‘lingan" : "➕ Obuna", async () => {
+      await call("follow", { author_id: p.uid, on: !p.followed }); await load();
+    }),
+    btn("⚠️ Shikoyat", async () => {
+      await call("report", { post_id: p.id }); tg.showAlert("Shikoyat yuborildi");
+    }));
+  if (p.admin && !p.own) a.append(btn("🚫 Bloklash", async () => {
+    tg.showConfirm(p.author + " bloklansinmi?", async ok => {
+      if (!ok) return;
+      try { await call("block", { author_id: p.uid }); tg.showAlert("Bloklandi"); }
+      catch (e) { tg.showAlert(e.message); }
+    });
+  }));
   return a;
 }
 
-let of = "";
+let of = "", n = 10;
+$("more").onclick = () => { n += 10; load(); };
+$("follows").onclick = () => { of = "follow"; n = 10; load(); };
+try { tg.requestWriteAccess(); } catch (e) {}
 $("home").onclick = () => { of = ""; load(); };
 $("me").onclick = () => { of = "me"; load(); };
 
+async function drawProfile(data = {}) {
+  const r = await call("profile", { of, ...data });
+  const u = r.profile || {}, box = $("prof");
+  box.replaceChildren();
+  if (u.photo_url) { const i = el("img"); i.src = u.photo_url; i.alt = ""; box.append(i); }
+  box.append(el("h3", "", u.name || "Foydalanuvchi"), el("div", "", r.posts + " post · " + r.followers + " obunachi · " + r.following + " obuna"));
+  if (u.bio) box.append(el("p", "", u.bio));
+  if (r.own) {
+    const input = el("input"), save = el("button", "x", "Saqlash");
+    input.type = "text"; input.maxLength = 150; input.value = u.bio || ""; input.placeholder = "O‘zim haqimda";
+    save.onclick = () => drawProfile({ bio: input.value }).catch(e => tg.showAlert(e.message));
+    box.append(input, save);
+  } else if (u.username) {
+    const write = el("button", "x", "💬 Yozish");
+    write.onclick = () => tg.openTelegramLink("https://t.me/" + u.username);
+    box.append(write);
+  }
+}
+
+call("profile").catch(() => {});
+
 async function load() {
   try {
-    const { posts } = await call("feed", { of });
-    $("title").textContent = !of ? "" : (of === "me" ? "Mening postlarim" : (posts[0]?.author ?? "Profil")) + " · " + posts.length + " ta post";
-    $("feed").replaceChildren(...posts.map(card));
+    const { posts } = await call("feed", { of, n });
+    $("more").hidden = posts.length < n;
+    $("title").textContent = of === "follow" ? "Obunalar" : "";
+    const profile = of && of !== "follow";
+    if (profile) await drawProfile(); else $("prof").replaceChildren();
+    $("feed").className = profile ? "grid" : "";
+    $("feed").replaceChildren(...posts.map(p => {
+      if (!profile) return card(p);
+      const t = el("img"); t.src = p.image_url; t.alt = p.caption || "Rasm";
+      t.onclick = () => { $("feed").className = ""; $("feed").replaceChildren(card(p)); };
+      return t;
+    }));
     $("status").textContent = posts.length ? "" : "Hali post yo‘q. Birinchi rasmni joylang.";
   } catch (e) { $("status").textContent = "Lenta ochilmadi: " + e.message; }
 }
