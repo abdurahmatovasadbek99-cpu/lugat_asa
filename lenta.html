@@ -96,7 +96,7 @@ function card(p) {
   const a = el("article");
   const isVideo = p.image_url.endsWith(".mp4");
   const img = el(isVideo ? "video" : "img"); img.src = p.image_url;
-  if (isVideo) { img.controls = true; img.loop = true; img.playsInline = true; img.preload = "metadata"; }
+  if (isVideo) { img.src = p.image_url + "#t=0.1"; img.loop = true; img.playsInline = true; img.preload = "metadata"; }
   else { img.loading = "lazy"; img.alt = p.caption || "Rasm"; }
   const like = el("button", "like");
   const draw = () => like.textContent = (p.liked ? "❤️ " : "🤍 ") + p.likes;
@@ -113,11 +113,28 @@ function card(p) {
   name.onclick = () => { of = p.uid; load(); window.scrollTo(0, 0); };
   a.append(name, img, like);
   a.dataset.post = p.id;
-  a.querySelector("img, video").ondblclick = e => {
-    e.preventDefault();
-    const h = el("div", "heart", "❤️"); document.body.append(h); setTimeout(() => h.remove(), 800);
-    if (!p.liked && !like.disabled) like.click();
+  const media = a.querySelector("img, video");
+  let last = 0, timer;
+  media.onclick = () => {
+    const now = Date.now();
+    if (now - last < 300) {
+      clearTimeout(timer); last = 0;
+      const h = el("div", "heart", "❤️"); document.body.append(h); setTimeout(() => h.remove(), 800);
+      if (!p.liked && !like.disabled) like.click();
+      return;
+    }
+    last = now;
+    if (isVideo) timer = setTimeout(() => media.paused ? media.play() : media.pause(), 300);
   };
+  if (isVideo) {
+    const play = el("button", "like", "▶️"), sound = el("button", "like", "🔊");
+    play.onclick = () => media.paused ? media.play() : media.pause();
+    sound.onclick = () => { media.muted = !media.muted; };
+    media.onplay = () => play.textContent = "⏸";
+    media.onpause = () => play.textContent = "▶️";
+    media.onvolumechange = () => sound.textContent = media.muted ? "🔇" : "🔊";
+    a.append(play, sound);
+  }
   seen.observe(a.querySelector("img, video"));
   const share = el("button", "like", "↗️ Ulashish");
   share.onclick = () => tg.openTelegramLink("https://t.me/share/url?url=" +
