@@ -31,6 +31,12 @@ h3{margin:4px 12px}
 #feed.grid img{aspect-ratio:1;object-fit:cover}
 video{display:block;width:100%;max-height:75vh;background:#000}
 #feed.grid video{aspect-ratio:1;object-fit:cover}
+img,video{touch-action:manipulation}
+html.reels{scroll-snap-type:y mandatory}
+html.reels article{scroll-snap-align:start;min-height:100vh;margin:0}
+html.reels article video{height:68vh;max-height:68vh;object-fit:contain}
+.heart{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:110px;pointer-events:none;animation:pop .8s forwards}
+@keyframes pop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.2);opacity:1}100%{transform:scale(1);opacity:0}}
 #status{text-align:center;color:var(--mut);padding:24px}
 #form{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px;background:var(--bg);border-top:1px solid #8884}
 input[type=text]{flex:1;min-width:0;font:16px system-ui;padding:8px;background:none;color:var(--fg);border:1px solid #8886;border-radius:8px}
@@ -80,6 +86,12 @@ const seen = new IntersectionObserver(list => list.forEach(x => {
   call("view", { post_id: x.target.closest("article").dataset.post }).catch(() => {});
 }), { threshold: 0.5 });
 
+const auto = new IntersectionObserver(list => list.forEach(x => {
+  const v = x.target;
+  if (!x.isIntersecting) return v.pause();
+  v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+}), { threshold: 0.7 });
+
 function card(p) {
   const a = el("article");
   const isVideo = p.image_url.endsWith(".mp4");
@@ -101,6 +113,11 @@ function card(p) {
   name.onclick = () => { of = p.uid; load(); window.scrollTo(0, 0); };
   a.append(name, img, like);
   a.dataset.post = p.id;
+  a.querySelector("img, video").ondblclick = e => {
+    e.preventDefault();
+    const h = el("div", "heart", "❤️"); document.body.append(h); setTimeout(() => h.remove(), 800);
+    if (!p.liked && !like.disabled) like.click();
+  };
   seen.observe(a.querySelector("img, video"));
   const share = el("button", "like", "↗️ Ulashish");
   share.onclick = () => tg.openTelegramLink("https://t.me/share/url?url=" +
@@ -212,6 +229,8 @@ async function load() {
     $("more").hidden = reels || posts.length < n;
     $("title").textContent = of === "follow" ? "Obunalar" : reels ? "Reels" : "";
     const profile = of && of !== "follow" && !reels;
+    document.documentElement.classList.toggle("reels", reels);
+    auto.disconnect();
     if (profile) await drawProfile(); else $("prof").replaceChildren();
     $("feed").className = profile ? "grid" : "";
     $("feed").replaceChildren(...posts.map(p => {
@@ -222,6 +241,7 @@ async function load() {
       t.onclick = () => { $("feed").className = ""; $("feed").replaceChildren(card(p)); };
       return t;
     }));
+    if (reels) $("feed").querySelectorAll("video").forEach(v => auto.observe(v));
     $("status").textContent = posts.length ? "" : "Hali post yo‘q. Birinchi rasmni joylang.";
   } catch (e) { $("status").textContent = "Lenta ochilmadi: " + e.message; }
 }
