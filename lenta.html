@@ -37,6 +37,9 @@ html.reels article{scroll-snap-align:start;min-height:100vh;margin:0}
 html.reels article video{height:68vh;max-height:68vh;object-fit:contain}
 .heart{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:110px;pointer-events:none;animation:pop .8s forwards}
 @keyframes pop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.2);opacity:1}100%{transform:scale(1);opacity:0}}
+.person{display:flex;align-items:center;gap:10px;padding:8px 0;text-align:left}
+#prof .person img{width:44px;height:44px;margin:0}
+.person span{flex:1;overflow-wrap:anywhere}
 #status{text-align:center;color:var(--mut);padding:24px}
 #form{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px;background:var(--bg);border-top:1px solid #8884}
 input[type=text]{flex:1;min-width:0;font:16px system-ui;padding:8px;background:none;color:var(--fg);border:1px solid #8886;border-radius:8px}
@@ -45,7 +48,7 @@ input[type=text]{flex:1;min-width:0;font:16px system-ui;padding:8px;background:n
 </style>
 </head>
 <body>
-<header><button id="home" type="button">🏠 Lenta</button><button id="reels" type="button">🎬 Reels</button><button id="follows" type="button">⭐ Obunalar</button><button id="me" type="button">👤 Profilim</button></header>
+<header><button id="home" type="button">🏠 Lenta</button><button id="search" type="button">🔍</button><button id="reels" type="button">🎬 Reels</button><button id="follows" type="button">⭐ Obunalar</button><button id="me" type="button">👤 Profilim</button></header>
 <h3 id="title"></h3>
 <section id="prof"></section>
 <main id="feed"></main>
@@ -215,7 +218,12 @@ async function drawProfile(data = {}) {
   const u = r.profile || {}, box = $("prof");
   box.replaceChildren();
   if (u.photo_url) { const i = el("img"); i.src = u.photo_url; i.alt = ""; box.append(i); }
-  box.append(el("h3", "", u.name || "Foydalanuvchi"), el("div", "", r.posts + " post · " + r.followers + " obunachi · " + r.following + " obuna"));
+  const counts = el("div"), list = el("div");
+  const open = type => showPeople(list, { list: type, id: of }).catch(e => tg.showAlert(e.message));
+  const a1 = el("button", "x", r.followers + " obunachi"), a2 = el("button", "x", r.following + " obuna");
+  a1.onclick = () => open("followers"); a2.onclick = () => open("following");
+  counts.append(r.posts + " post · ", a1, a2);
+  box.append(el("h3", "", u.name || "Foydalanuvchi"), counts, list);
   if (u.bio) box.append(el("p", "", u.bio));
   if (r.own) {
     const input = el("input"), save = el("button", "x", "Saqlash");
@@ -238,7 +246,44 @@ document.addEventListener("play", e => {
   document.querySelectorAll("video").forEach(v => { if (v !== e.target) v.pause(); });
 }, true);
 
+async function showPeople(box, params) {
+  const { people } = await call("people", params);
+  box.replaceChildren(...people.map(u => {
+    const row = el("div", "person"), pic = el("img"), name = el("span", "", u.name || u.username || "Foydalanuvchi");
+    pic.alt = ""; if (u.photo_url) pic.src = u.photo_url;
+    pic.onclick = name.onclick = () => { of = u.user_id; load(); window.scrollTo(0, 0); };
+    row.append(pic, name);
+    if (!u.own) {
+      const b = el("button", "x", u.followed ? "✓ Obuna" : "➕ Obuna");
+      b.onclick = async () => {
+        try {
+          await call("follow", { author_id: u.user_id, on: !u.followed });
+          u.followed = !u.followed; b.textContent = u.followed ? "✓ Obuna" : "➕ Obuna";
+        } catch (e) { tg.showAlert(e.message); }
+      };
+      row.append(b);
+    }
+    return row;
+  }));
+  if (!people.length) box.append(el("p", "", "Hech kim topilmadi"));
+}
+
+function drawSearch() {
+  document.documentElement.classList.remove("reels"); auto.disconnect();
+  $("feed").replaceChildren(); $("feed").className = "";
+  $("status").textContent = ""; $("title").textContent = "Qidiruv"; $("more").hidden = true;
+  const input = el("input"), list = el("div");
+  input.type = "text"; input.placeholder = "Ism yoki username"; input.style.width = "100%";
+  let wait;
+  const find = () => showPeople(list, { q: input.value }).catch(e => tg.showAlert(e.message));
+  input.oninput = () => { clearTimeout(wait); wait = setTimeout(find, 400); };
+  $("prof").replaceChildren(input, list);
+  find();
+}
+$("search").onclick = () => { of = "search"; load(); window.scrollTo(0, 0); };
+
 async function load() {
+  if (of === "search") return drawSearch();
   try {
     const reels = of === "reels";
     let { posts } = await call("feed", { of: reels ? "" : of, n: reels ? 200 : n });
