@@ -91,7 +91,6 @@ function el(tag, cls, text) {
 
 const seen = new IntersectionObserver(list => list.forEach(x => {
   if (!x.isIntersecting) return;
-  seen.unobserve(x.target);
   call("view", { post_id: x.target.closest("article").dataset.post }).catch(() => {});
 }), { threshold: 0.5 });
 
@@ -304,6 +303,20 @@ function drawSearch() {
 }
 $("search").onclick = () => { of = "search"; load(); window.scrollTo(0, 0); };
 
+// Oxiriga yetganda videolarni aralashtirib yana qo'shish
+function endless(posts) {
+  const end = new IntersectionObserver(([x]) => {
+    if (!x.isIntersecting) return;
+    end.disconnect();
+    if (of !== "reels") return;
+    const next = [...posts].sort(() => Math.random() - 0.5).map(card);
+    $("feed").append(...next);
+    next.forEach(a => auto.observe(a.querySelector("video")));
+    end.observe(next[next.length - 1]);
+  });
+  end.observe($("feed").lastElementChild);
+}
+
 async function load() {
   if (of === "search") return drawSearch();
   try {
@@ -325,7 +338,10 @@ async function load() {
       t.onclick = () => { $("feed").className = ""; $("feed").replaceChildren(card(p)); };
       return t;
     }));
-    if (reels) $("feed").querySelectorAll("video").forEach(v => auto.observe(v));
+    if (reels && posts.length) {
+      $("feed").querySelectorAll("video").forEach(v => auto.observe(v));
+      endless(posts);
+    }
     $("status").textContent = posts.length ? "" : "Hali post yo‘q. Birinchi rasmni joylang.";
   } catch (e) { $("status").textContent = "Lenta ochilmadi: " + e.message; }
 }
