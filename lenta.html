@@ -40,15 +40,21 @@ html.reels article video{height:68vh;max-height:68vh;object-fit:contain}
 .person{display:flex;align-items:center;gap:10px;padding:8px 0;text-align:left}
 #prof .person img{width:44px;height:44px;margin:0}
 .person span{flex:1;overflow-wrap:anywhere}
+.c[hidden]{display:none}
 #status{text-align:center;color:var(--mut);padding:24px}
 #form{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px;background:var(--bg);border-top:1px solid #8884}
 input[type=text]{flex:1;min-width:0;font:16px system-ui;padding:8px;background:none;color:var(--fg);border:1px solid #8886;border-radius:8px}
 .pick,#send{background:var(--ac);color:var(--acfg);border-radius:8px;padding:9px 12px}
 #send:disabled{opacity:.5}
+body{padding-bottom:140px}
+body header{position:fixed;bottom:0;left:0;right:0;z-index:5;justify-content:space-around;background:var(--bg);border-top:1px solid #8884;padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px))}
+header button{font-size:24px}
+body #form{display:none;bottom:56px;z-index:5}
+body #form.open{display:flex}
 </style>
 </head>
 <body>
-<header><button id="home" type="button">🏠 Lenta</button><button id="search" type="button">🔍</button><button id="reels" type="button">🎬 Reels</button><button id="follows" type="button">⭐ Obunalar</button><button id="me" type="button">👤 Profilim</button></header>
+<header><button id="home" type="button">🏠</button><button id="search" type="button">🔍</button><button id="plus" type="button">➕</button><button id="reels" type="button">🎬</button><button id="follows" type="button">⭐</button><button id="me" type="button">👤</button></header>
 <h3 id="title"></h3>
 <section id="prof"></section>
 <main id="feed"></main>
@@ -94,6 +100,8 @@ const auto = new IntersectionObserver(list => list.forEach(x => {
   if (!x.isIntersecting) return v.pause();
   v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
 }), { threshold: 0.7 });
+
+const opened = new Set();
 
 function card(p) {
   const a = el("article");
@@ -169,6 +177,18 @@ function card(p) {
     }
     a.append(row);
   }
+  const rows = [...a.querySelectorAll(".c")];
+  if (rows.length > 2) {
+    const more = el("button", "x");
+    const draw = () => {
+      const all = opened.has(p.id);
+      rows.slice(0, -2).forEach(r => r.hidden = !all);
+      more.textContent = all ? "Izohlarni yig‘ish" : "Barcha " + rows.length + " ta izohni ko‘rish";
+    };
+    more.onclick = () => { opened.has(p.id) ? opened.delete(p.id) : opened.add(p.id); draw(); };
+    draw();
+    a.insertBefore(more, rows[0]);
+  }
   const add = el("div", "add"), input = el("input"), go = el("button", "", "Yuborish");
   input.type = "text"; input.placeholder = "Izoh yozing"; input.maxLength = 300;
   go.onclick = async () => {
@@ -241,6 +261,8 @@ async function drawProfile(data = {}) {
 }
 
 call("profile").catch(() => {});
+try { tg.disableVerticalSwipes(); } catch (e) {}
+$("plus").onclick = () => $("form").classList.toggle("open");
 $("reels").onclick = () => { of = "reels"; load(); window.scrollTo(0, 0); };
 document.addEventListener("play", e => {
   document.querySelectorAll("video").forEach(v => { if (v !== e.target) v.pause(); });
@@ -337,7 +359,7 @@ $("form").onsubmit = async e => {
       await call("reel_save", { path: r.path, caption: $("caption").value });
     } else await call("post", { image: await shrink(file), caption: $("caption").value });
     $("form").reset(); $("file").onchange();
-    of = ""; await load(); window.scrollTo(0, 0);
+    of = ""; $("form").classList.remove("open"); await load(); window.scrollTo(0, 0);
   } catch (err) { tg.showAlert(err.message); $("send").disabled = false; }
   $("send").textContent = "Joylash";
 };
