@@ -51,10 +51,25 @@ body header{position:fixed;bottom:0;left:0;right:0;z-index:5;justify-content:spa
 header button{font-size:24px}
 body #form{display:none;bottom:56px;z-index:5}
 body #form.open{display:flex}
+header button{color:var(--fg)}
+header button.on,#tabs button.on{color:var(--ac)}
+#tabs{display:flex;justify-content:center;gap:28px;padding:6px}
+#tabs[hidden]{display:none}
+#tabs button{background:none;color:var(--mut);font-weight:600;padding:6px}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #8883}
+#top b{font:italic 700 24px Georgia,serif}
+#top button{background:none;color:var(--fg)}
+html.reels #top{display:none}
+.name{display:flex;align-items:center;gap:8px}
+.name::before{content:attr(data-l);width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#e8be5a,#8a6a20);color:#111;display:flex;align-items:center;justify-content:center;text-transform:uppercase}
+.msg{max-width:80%;width:fit-content;margin:4px 0;padding:8px 12px;border-radius:16px;background:#8883;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}
+.msg.my{margin-left:auto;background:var(--ac);color:var(--acfg)}
 </style>
 </head>
 <body>
-<header><button id="home" type="button">🏠</button><button id="search" type="button">🔍</button><button id="plus" type="button">➕</button><button id="reels" type="button">🎬</button><button id="follows" type="button">⭐</button><button id="me" type="button">👤</button></header>
+<header><button id="home" type="button"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8M5 9.5V21h14V9.5"/></svg></button><button id="search" type="button"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></button><button id="plus" type="button"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg></button><button id="reels" type="button"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg></button><button id="me" type="button"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6 8-6s7 1.5 8 6"/></svg></button></header>
+<div id="top"><b>Asagram</b><button id="dm" type="button" aria-label="Xabarlar"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></button></div>
+<nav id="tabs"><button id="all" type="button">Hammasi</button><button id="follows" type="button">Jigarlar</button></nav>
 <h3 id="title"></h3>
 <section id="prof"></section>
 <main id="feed"></main>
@@ -120,6 +135,7 @@ function card(p) {
     like.disabled = false;
   };
   const name = el("div", "name", p.author);
+  name.dataset.l = [...p.author][0];
   name.onclick = () => { of = p.uid; load(); window.scrollTo(0, 0); };
   a.append(name, img, like);
   a.dataset.post = p.id;
@@ -209,7 +225,7 @@ function card(p) {
   };
   if (p.reports) a.append(el("p", "", "⚠️ " + p.reports + " ta shikoyat"));
   if (!p.own) a.append(
-    btn(p.followed ? "✓ Obuna bo‘lingan" : "➕ Obuna", async () => {
+    btn(p.followed ? "✓ Jigar" : "➕ Jigar bo‘lish", async () => {
       await call("follow", { author_id: p.uid, on: !p.followed }); await load();
     }),
     btn("⚠️ Shikoyat", async () => {
@@ -239,7 +255,7 @@ async function drawProfile(data = {}) {
   if (u.photo_url) { const i = el("img"); i.src = u.photo_url; i.alt = ""; box.append(i); }
   const counts = el("div"), list = el("div");
   const open = type => showPeople(list, { list: type, id: of }).catch(e => tg.showAlert(e.message));
-  const a1 = el("button", "x", r.followers + " obunachi"), a2 = el("button", "x", r.following + " obuna");
+  const a1 = el("button", "x", r.followers + " jigar"), a2 = el("button", "x", r.following + " jigar bo‘lgan");
   a1.onclick = () => open("followers"); a2.onclick = () => open("following");
   counts.append(r.posts + " post · ", a1, a2);
   box.append(el("h3", "", u.name || "Foydalanuvchi"), counts, list);
@@ -252,14 +268,15 @@ async function drawProfile(data = {}) {
     const edit = el("button", "main", "✏️ Tahrirlash");
     edit.onclick = () => edit.replaceWith(input, save);
     box.append(edit);
-  } else if (u.username) {
+  } else {
     const write = el("button", "x", "💬 Yozish");
-    write.onclick = () => tg.openTelegramLink("https://t.me/" + u.username);
+    write.onclick = () => { peer = Number(of); of = "chat"; load(); window.scrollTo(0, 0); };
     box.append(write);
   }
 }
 
 call("profile").catch(() => {});
+$("all").onclick = () => { of = ""; n = 10; load(); };
 try { tg.disableVerticalSwipes(); } catch (e) {}
 $("plus").onclick = () => $("form").classList.toggle("open");
 $("reels").onclick = () => { of = "reels"; load(); window.scrollTo(0, 0); };
@@ -275,11 +292,11 @@ async function showPeople(box, params) {
     pic.onclick = name.onclick = () => { of = u.user_id; load(); window.scrollTo(0, 0); };
     row.append(pic, name);
     if (!u.own) {
-      const b = el("button", "x", u.followed ? "✓ Obuna" : "➕ Obuna");
+      const b = el("button", "x", u.followed ? "✓ Jigar" : "➕ Jigar bo‘lish");
       b.onclick = async () => {
         try {
           await call("follow", { author_id: u.user_id, on: !u.followed });
-          u.followed = !u.followed; b.textContent = u.followed ? "✓ Obuna" : "➕ Obuna";
+          u.followed = !u.followed; b.textContent = u.followed ? "✓ Jigar" : "➕ Jigar bo‘lish";
         } catch (e) { tg.showAlert(e.message); }
       };
       row.append(b);
@@ -317,14 +334,74 @@ function endless(posts) {
   end.observe($("feed").lastElementChild);
 }
 
+let peer = 0, poll;
+$("dm").onclick = () => { peer = 0; of = "chat"; load(); window.scrollTo(0, 0); };
+
+async function drawChat() {
+  clearInterval(poll); auto.disconnect();
+  document.documentElement.classList.remove("reels");
+  $("form").classList.remove("open");
+  $("feed").replaceChildren(); $("feed").className = "";
+  $("status").textContent = ""; $("more").hidden = true;
+  $("title").textContent = "Xabarlar";
+  const list = el("div"), box = $("prof"), id = peer;
+  box.replaceChildren(list);
+  let shown = "";
+  const refresh = async (data = {}) => {
+    const r = await call("chat", { peer: id, ...data });
+    if (of !== "chat" || peer !== id || !list.isConnected) return;
+    const key = JSON.stringify(r);
+    if (key === shown) return;
+    shown = key;
+    if (id) {
+      $("title").textContent = r.name;
+      list.replaceChildren(...r.messages.map(m => el("div", m.mine ? "msg my" : "msg", m.body)));
+      window.scrollTo(0, document.body.scrollHeight);
+      return;
+    }
+    list.replaceChildren(...r.chats.map(c => {
+      const row = el("div", "person"), pic = el("img");
+      pic.alt = ""; if (c.photo_url) pic.src = c.photo_url;
+      row.append(pic, el("span", "", c.name + "\n" + c.last), el("b", "", c.unread ? "● " + c.unread : ""));
+      row.style.whiteSpace = "pre-line";
+      row.onclick = () => { peer = c.id; load(); };
+      return row;
+    }));
+    if (!r.chats.length) list.append(el("p", "", "Hali xabar yo‘q. Profildagi “Yozish” ni bosing."));
+  };
+  if (id) {
+    const input = el("input"), send = el("button", "main", "Yuborish");
+    input.type = "text"; input.maxLength = 1000; input.placeholder = "Xabar yozing";
+    send.onclick = async () => {
+      const text = input.value.trim();
+      if (!text || send.disabled) return;
+      send.disabled = true;
+      try { await refresh({ body: text }); input.value = ""; } catch (e) { tg.showAlert(e.message); }
+      send.disabled = false;
+    };
+    box.append(input, send, el("p", "", "Xabarlar shifrlanmagan. Parol yoki shaxsiy ma’lumot yubormang."));
+  }
+  poll = setInterval(() => {
+    if (of !== "chat" || !list.isConnected) return clearInterval(poll);
+    if (!document.hidden) refresh().catch(() => {});
+  }, 5000);
+  try { await refresh(); } catch (e) { $("status").textContent = e.message; }
+}
+
 async function load() {
+  const current = { "": "home", follow: "home", search: "search", reels: "reels", me: "me" }[of];
+  document.querySelectorAll("header button").forEach(b => b.classList.toggle("on", b.id === current));
+  $("tabs").hidden = of !== "" && of !== "follow";
+  $("all").classList.toggle("on", of === "");
+  $("follows").classList.toggle("on", of === "follow");
+  if (of === "chat") return drawChat();
   if (of === "search") return drawSearch();
   try {
     const reels = of === "reels";
     let { posts } = await call("feed", { of: reels ? "" : of, n: reels ? 200 : n });
     if (reels) posts = posts.filter(p => p.image_url.endsWith(".mp4")).sort((x, y) => !!x.seen - !!y.seen);
     $("more").hidden = reels || posts.length < n;
-    $("title").textContent = of === "follow" ? "Obunalar" : reels ? "Reels" : "";
+    $("title").textContent = reels ? "Reels" : "";
     const profile = of && of !== "follow" && !reels;
     document.documentElement.classList.toggle("reels", reels);
     auto.disconnect();
