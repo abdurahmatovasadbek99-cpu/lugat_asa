@@ -82,8 +82,10 @@ article>.x{padding:6px 12px;vertical-align:middle}
 #stories button{flex:none;width:68px;background:none;color:var(--fg);padding:0;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #stories i{display:flex;align-items:center;justify-content:center;width:64px;height:64px;margin:0 auto 4px;border-radius:50%;border:3px solid #8886;background:#8883 center/cover;font:600 24px system-ui}
 #stories .has i{border-color:#e8be5a}
+#stories button{position:relative}
+#stories .plus{position:absolute;top:44px;right:0;width:22px;height:22px;border-radius:50%;background:#229aef;color:#fff;border:2px solid var(--bg);font:700 18px/18px system-ui}
 #view{position:fixed;inset:0;z-index:10;background:#000;display:flex;align-items:center;justify-content:center}
-#view img{max-height:100%;object-fit:contain}
+#view img,#view video{max-width:100%;max-height:100%;object-fit:contain}
 #view button{position:absolute;top:12px;background:#0008;color:#fff;border-radius:8px;padding:8px 14px}
 </style>
 </head>
@@ -92,7 +94,7 @@ article>.x{padding:6px 12px;vertical-align:middle}
 <div id="top"><b>Asagram</b><button id="dm" type="button" aria-label="Xabarlar"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></button></div>
 <nav id="tabs"><button id="all" type="button">Hammasi</button><button id="follows" type="button">Jigarlar</button></nav>
 <div id="stories" hidden></div>
-<input id="storyFile" type="file" accept="image/*" hidden>
+<input id="storyFile" type="file" accept="image/*,video/mp4" hidden>
 <h3 id="title"></h3>
 <section id="prof"></section>
 <main id="feed"></main>
@@ -519,11 +521,14 @@ function showStory(u, i = 0) {
   $("view")?.remove();
   const s = u.items[i];
   if (!s) return;
-  const view = el("div"), img = el("img"), close = el("button", "", "✕");
-  view.id = "view"; img.src = s.url; img.alt = u.name + " hikoyasi"; close.style.right = "12px";
+  const video = s.url.endsWith(".mp4");
+  const view = el("div"), img = el(video ? "video" : "img"), close = el("button", "", "✕");
+  view.id = "view"; img.src = s.url; if (!video) img.alt = u.name + " hikoyasi"; close.style.right = "12px";
   let timer;
   const done = () => { clearTimeout(timer); view.remove(); };
-  img.onload = () => { timer = setTimeout(() => { if (view.isConnected) showStory(u, i + 1); }, 5000); };
+  const next = () => { if (view.isConnected) showStory(u, i + 1); };
+  if (video) { img.playsInline = true; img.onended = next; img.play().catch(() => { img.muted = true; img.play().catch(() => {}); }); }
+  else img.onload = () => { timer = setTimeout(next, 5000); };
   view.onclick = () => { clearTimeout(timer); showStory(u, i + 1); };
   close.onclick = e => { e.stopPropagation(); done(); };
   view.append(img, close);
@@ -549,9 +554,17 @@ async function drawStories() {
       b.type = "button"; b.append(pic, label); b.onclick = onclick;
       return b;
     };
-    const list = [circle("Qo‘shish", null, "+", false, () => $("storyFile").click())];
-    for (const u of users) if (u.items.length)
-      list.push(circle(u.own ? "Siz" : u.name, u.photo_url, [...u.name][0], true, () => showStory(u)));
+    // O‘z doiram: profil rasmi va + belgisi
+    const me = users.find(u => u.own) || { name: "Siz", items: [] };
+    const add = () => $("storyFile").click();
+    const mine = circle("Hikoyangiz", me.photo_url || tg.initDataUnsafe?.user?.photo_url, [...me.name][0], me.items.length > 0,
+      () => me.items.length ? showStory(me) : add());
+    const plus = el("span", "plus", "+");
+    plus.onclick = e => { e.stopPropagation(); add(); };
+    mine.append(plus);
+    const list = [mine];
+    for (const u of users) if (!u.own && u.items.length)
+      list.push(circle(u.name, u.photo_url, [...u.name][0], true, () => showStory(u)));
     box.replaceChildren(...list);
     box.hidden = of !== "" && of !== "follow";
   } catch (e) {
@@ -565,7 +578,12 @@ async function drawStories() {
 $("storyFile").onchange = async () => {
   const file = $("storyFile").files[0];
   if (!file) return;
-  try { await story("add", { image: await shrink(file) }); await drawStories(); }
+  try {
+    const video = file.type === "video/mp4";
+    if (video && file.size > 10_000_000) throw new Error("Video 10 MB dan kichik bo‘lsin");
+    await story("add", { image: video ? file : await shrink(file) });
+    await drawStories();
+  }
   catch (e) { tg.showAlert(e.message); }
   $("storyFile").value = "";
 };
