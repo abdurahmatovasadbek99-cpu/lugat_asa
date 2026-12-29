@@ -72,6 +72,11 @@ html.reels #top{display:none}
 #prof .bar .main{margin:0;border-radius:22px}
 .back{background:none;color:var(--ac);display:block;padding:4px 0}
 article>.x{padding:6px 12px;vertical-align:middle}
+#top[hidden]{display:none}
+.chathead{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:10px;padding:8px 0;background:var(--bg);border-bottom:1px solid #8883;text-align:left}
+.chathead button{background:none;color:var(--fg);font-size:30px;padding:0 8px 0 0}
+#prof .chathead img,.chathead i{width:36px;height:36px;margin:0;border-radius:50%;object-fit:cover}
+.chathead i{display:flex;align-items:center;justify-content:center;background:#8884;font-style:normal}
 </style>
 </head>
 <body>
@@ -248,7 +253,7 @@ function card(p) {
     a.append(play, sound);
   }
   seen.observe(a.querySelector("img, video"));
-  const share = setIcon(el("button", "like"), "share", "", "Ulashish");
+  const share = setIcon(el("button", "like"), "share", "Telegram", "Telegramga ulashish");
   share.onclick = () => tg.openTelegramLink("https://t.me/share/url?url=" +
     encodeURIComponent(p.image_url) + "&text=" + encodeURIComponent(p.author + " posti (Asagram)"));
   const send = setIcon(el("button", "like"), "share", "Do‘stga"), people = el("div");
@@ -340,7 +345,7 @@ async function drawProfile(data = {}) {
     box.append(edit);
   } else {
     const write = el("button", "x", "Yozish");
-    write.onclick = () => { peer = Number(of); of = "chat"; load(); window.scrollTo(0, 0); };
+    write.onclick = () => { peer = Number(of); peerPhoto = u.photo_url || ""; of = "chat"; load(); window.scrollTo(0, 0); };
     box.append(write);
   }
 }
@@ -404,7 +409,7 @@ function endless(posts) {
   end.observe($("feed").lastElementChild);
 }
 
-let peer = 0, poll;
+let peer = 0, poll, peerPhoto = "";
 $("dm").onclick = () => { peer = 0; of = "chat"; load(); window.scrollTo(0, 0); };
 
 // Faqat o‘z omborimizdagi fayllar rasm yoki video bo‘lib ochiladi
@@ -425,14 +430,20 @@ async function drawChat() {
   $("form").classList.remove("open");
   $("feed").replaceChildren(); $("feed").className = "";
   $("status").textContent = ""; $("more").hidden = true;
-  $("title").textContent = "Xabarlar";
+  $("title").textContent = id ? "" : "Xabarlar";
   const list = el("div"), box = $("prof"), id = peer;
   box.replaceChildren(list);
   $("tabs").hidden = true;
+  let who, face;
   if (id) {
-    const back = el("button", "back", "‹ Xabarlar");
+    const head = el("div", "chathead"), back = el("button", "", "‹");
+    back.setAttribute("aria-label", "Xabarlarga qaytish");
     back.onclick = () => { peer = 0; load(); };
-    box.prepend(back);
+    face = el(peerPhoto ? "img" : "i");
+    if (peerPhoto) { face.src = peerPhoto; face.alt = ""; }
+    who = el("b");
+    head.append(back, face, who);
+    box.prepend(head);
   }
   let shown = "";
   const refresh = async (data = {}) => {
@@ -442,7 +453,9 @@ async function drawChat() {
     if (key === shown) return;
     shown = key;
     if (id) {
-      $("title").textContent = r.name;
+      $("title").textContent = "";
+      who.textContent = r.name;
+      if (!peerPhoto) face.textContent = [...r.name][0] || "";
       list.replaceChildren(...r.messages.map(bubble));
       window.scrollTo(0, document.body.scrollHeight);
       return;
@@ -452,7 +465,7 @@ async function drawChat() {
       pic.alt = ""; if (c.photo_url) pic.src = c.photo_url;
       row.append(pic, el("span", "", c.name + "\n" + (c.last.startsWith("https://") ? "Post yubordi" : c.last)), el("b", "", c.unread ? "● " + c.unread : ""));
       row.style.whiteSpace = "pre-line";
-      row.onclick = () => { peer = c.id; load(); };
+      row.onclick = () => { peer = c.id; peerPhoto = c.photo_url || ""; load(); };
       return row;
     }));
     if (!r.chats.length) list.append(el("p", "", "Hali xabar yo‘q. Profildagi “Yozish” ni bosing."));
@@ -485,6 +498,7 @@ async function load() {
   $("tabs").hidden = of !== "" && of !== "follow";
   $("all").classList.toggle("on", of === "");
   $("follows").classList.toggle("on", of === "follow");
+  $("top").hidden = of === "chat" && peer !== 0;
   if (of === "chat") return drawChat();
   if (of === "search") return drawSearch();
   try {
