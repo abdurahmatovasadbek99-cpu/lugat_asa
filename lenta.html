@@ -67,6 +67,10 @@ html.reels #top{display:none}
 .ic{width:24px;height:24px;vertical-align:middle;margin-right:4px}
 .liked .ic{fill:#ed4956;stroke:#ed4956}
 .heart .ic{width:110px;height:110px;fill:#ed4956;stroke:#ed4956}
+.bar{position:fixed;bottom:calc(56px + env(safe-area-inset-bottom,0px));left:0;right:0;max-width:520px;margin:auto;display:flex;gap:8px;padding:8px 10px;background:var(--bg)}
+#prof .bar input{flex:1;width:auto;margin:0;border-radius:22px;padding:10px 14px}
+#prof .bar .main{margin:0;border-radius:22px}
+.back{background:none;color:var(--ac);display:block;padding:4px 0}
 </style>
 </head>
 <body>
@@ -246,7 +250,24 @@ function card(p) {
   const share = setIcon(el("button", "like"), "share", "", "Ulashish");
   share.onclick = () => tg.openTelegramLink("https://t.me/share/url?url=" +
     encodeURIComponent(p.image_url) + "&text=" + encodeURIComponent(p.author + " posti (Asagram)"));
-  a.append(share, setIcon(el("span", "like"), "eye", p.views || 0, "Ko‘rishlar"));
+  const send = setIcon(el("button", "like"), "share", "Do‘stga"), people = el("div");
+  send.onclick = async () => {
+    if (people.hasChildNodes()) return people.replaceChildren();
+    try {
+      const r = await call("people", { list: "following" });
+      if (!r.people.length) return tg.showAlert("Avval birortasiga Jigar bo‘ling");
+      people.replaceChildren(...r.people.filter(u => !u.own).map(u => {
+        const b = el("button", "x", u.name || u.username || "Foydalanuvchi");
+        b.onclick = async () => {
+          b.disabled = true;
+          try { await call("chat", { peer: u.user_id, body: p.image_url }); people.replaceChildren(); tg.showAlert("Yuborildi"); }
+          catch (e) { b.disabled = false; tg.showAlert(e.message); }
+        };
+        return b;
+      }));
+    } catch (e) { tg.showAlert(e.message); }
+  };
+  a.append(share, send, setIcon(el("span", "like"), "eye", p.views || 0, "Ko‘rishlar"));
   if (p.mine) {
     const del = setIcon(el("button", "like"), "trash", "", "O‘chirish");
     del.onclick = () => tg.showConfirm("Post o‘chirilsinmi?", async ok => {
@@ -257,6 +278,7 @@ function card(p) {
     });
     a.append(del);
   }
+  a.append(people);
   if (p.caption) a.append(el("p", "", p.caption));
   a.append(comments(p));
   const btn = (label, fn) => {
@@ -384,6 +406,18 @@ function endless(posts) {
 let peer = 0, poll;
 $("dm").onclick = () => { peer = 0; of = "chat"; load(); window.scrollTo(0, 0); };
 
+// Faqat o‘z omborimizdagi fayllar rasm yoki video bo‘lib ochiladi
+const MEDIA = API.replace("/functions/v1/api", "/storage/v1/object/public/photos/");
+function bubble(m) {
+  const d = el("div", m.mine ? "msg my" : "msg");
+  if (!m.body.startsWith(MEDIA)) { d.textContent = m.body; return d; }
+  const v = m.body.endsWith(".mp4"), x = el(v ? "video" : "img");
+  x.src = m.body; x.style.width = "200px";
+  if (v) { x.controls = true; x.playsInline = true; x.preload = "metadata"; } else x.alt = "Post";
+  d.append(x);
+  return d;
+}
+
 async function drawChat() {
   clearInterval(poll); auto.disconnect();
   document.documentElement.classList.remove("reels");
@@ -393,6 +427,12 @@ async function drawChat() {
   $("title").textContent = "Xabarlar";
   const list = el("div"), box = $("prof"), id = peer;
   box.replaceChildren(list);
+  $("tabs").hidden = true;
+  if (id) {
+    const back = el("button", "back", "‹ Xabarlar");
+    back.onclick = () => { peer = 0; load(); };
+    box.prepend(back);
+  }
   let shown = "";
   const refresh = async (data = {}) => {
     const r = await call("chat", { peer: id, ...data });
@@ -402,14 +442,14 @@ async function drawChat() {
     shown = key;
     if (id) {
       $("title").textContent = r.name;
-      list.replaceChildren(...r.messages.map(m => el("div", m.mine ? "msg my" : "msg", m.body)));
+      list.replaceChildren(...r.messages.map(bubble));
       window.scrollTo(0, document.body.scrollHeight);
       return;
     }
     list.replaceChildren(...r.chats.map(c => {
       const row = el("div", "person"), pic = el("img");
       pic.alt = ""; if (c.photo_url) pic.src = c.photo_url;
-      row.append(pic, el("span", "", c.name + "\n" + c.last), el("b", "", c.unread ? "● " + c.unread : ""));
+      row.append(pic, el("span", "", c.name + "\n" + (c.last.startsWith("https://") ? "Post yubordi" : c.last)), el("b", "", c.unread ? "● " + c.unread : ""));
       row.style.whiteSpace = "pre-line";
       row.onclick = () => { peer = c.id; load(); };
       return row;
@@ -426,7 +466,10 @@ async function drawChat() {
       try { await refresh({ body: text }); input.value = ""; } catch (e) { tg.showAlert(e.message); }
       send.disabled = false;
     };
-    box.append(input, send, el("p", "", "Xabarlar shifrlanmagan. Parol yoki shaxsiy ma’lumot yubormang."));
+    input.onkeydown = e => { if (e.key === "Enter") send.click(); };
+    const bar = el("div", "bar");
+    bar.append(input, send);
+    box.append(el("p", "", "Xabarlar shifrlanmagan. Parol yoki shaxsiy ma’lumot yubormang."), bar);
   }
   poll = setInterval(() => {
     if (of !== "chat" || !list.isConnected) return clearInterval(poll);
