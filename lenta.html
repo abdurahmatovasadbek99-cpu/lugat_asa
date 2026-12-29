@@ -440,8 +440,8 @@ async function drawChat() {
   $("form").classList.remove("open");
   $("feed").replaceChildren(); $("feed").className = "";
   $("status").textContent = ""; $("more").hidden = true;
-  $("title").textContent = id ? "" : "Xabarlar";
   const list = el("div"), box = $("prof"), id = peer;
+  $("title").textContent = id ? "" : "Xabarlar";
   box.replaceChildren(list);
   $("tabs").hidden = true;
   let who, face;
@@ -554,7 +554,12 @@ async function drawStories() {
       list.push(circle(u.own ? "Siz" : u.name, u.photo_url, [...u.name][0], true, () => showStory(u)));
     box.replaceChildren(...list);
     box.hidden = of !== "" && of !== "follow";
-  } catch (e) { box.hidden = true; }
+  } catch (e) {
+    const b = el("button", "", "⚠️ Hikoya");
+    b.onclick = () => tg.showAlert("Hikoyalar yuklanmadi: " + e.message);
+    box.replaceChildren(b);
+    box.hidden = of !== "" && of !== "follow";
+  }
 }
 
 $("storyFile").onchange = async () => {
