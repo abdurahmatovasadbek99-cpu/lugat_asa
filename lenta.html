@@ -87,6 +87,16 @@ article>.x{padding:6px 12px;vertical-align:middle}
 #view{position:fixed;inset:0;z-index:10;background:#000;display:flex;align-items:center;justify-content:center}
 #view img,#view video{max-width:100%;max-height:100%;object-fit:contain}
 #view button{position:absolute;top:12px;background:#0008;color:#fff;border-radius:8px;padding:8px 14px}
+.phead{display:flex;align-items:center;gap:6px;padding:14px 0 8px}
+#prof .phead img,.phead i{flex:none;width:84px;height:84px;margin:0 10px 0 0;border-radius:50%;object-fit:cover}
+.phead i{display:flex;align-items:center;justify-content:center;background:#8884;font:600 32px system-ui}
+.phead .stat{flex:1;background:none;color:var(--fg);padding:4px 0;font-size:13px}
+.stat b{display:block;font-size:18px}
+.about{text-align:left;overflow-wrap:anywhere;white-space:pre-line}
+.actions{display:flex;gap:8px;margin:10px 0}
+.actions button{flex:1;background:#8883;color:var(--fg);border-radius:8px;padding:8px}
+#prof .actions input{flex:1;width:auto;margin:0}
+.actions .main{flex:none;margin:0}
 </style>
 </head>
 <body>
@@ -337,29 +347,44 @@ $("me").onclick = () => { of = "me"; load(); };
 
 async function drawProfile(data = {}) {
   const r = await call("profile", { of, ...data });
-  const u = r.profile || {}, box = $("prof");
+  const u = r.profile || {}, box = $("prof"), name = u.name || "Foydalanuvchi";
   box.replaceChildren();
-  if (u.photo_url) { const i = el("img"); i.src = u.photo_url; i.alt = ""; box.append(i); }
-  const counts = el("div"), list = el("div");
+  const list = el("div");
   const open = type => showPeople(list, { list: type, id: of }).catch(e => tg.showAlert(e.message));
-  const a1 = el("button", "x", r.followers + " jigar"), a2 = el("button", "x", r.following + " jigar bo‘lgan");
-  a1.onclick = () => open("followers"); a2.onclick = () => open("following");
-  counts.append(r.posts + " post · ", a1, a2);
-  box.append(el("h3", "", u.name || "Foydalanuvchi"), counts, list);
-  if (u.bio) box.append(el("p", "", u.bio));
-  if (r.own) {
-    const input = el("input"), save = el("button", "x", "Saqlash");
-    input.type = "text"; input.maxLength = 150; input.value = u.bio || ""; input.placeholder = "O‘zim haqimda";
-    save.onclick = () => drawProfile({ bio: input.value }).catch(e => tg.showAlert(e.message));
-    save.className = "main";
-    const edit = el("button", "main", "Tahrirlash");
-    edit.onclick = () => edit.replaceWith(input, save);
-    box.append(edit);
-  } else {
-    const write = el("button", "x", "Yozish");
-    write.onclick = () => { peer = Number(of); peerPhoto = u.photo_url || ""; of = "chat"; load(); window.scrollTo(0, 0); };
-    box.append(write);
+
+  // Tepa qator: rasm va uchta son
+  const top = el("div", "phead");
+  const face = el(u.photo_url ? "img" : "i", "", u.photo_url ? "" : [...name][0]);
+  if (u.photo_url) { face.src = u.photo_url; face.alt = ""; }
+  top.append(face);
+  for (const [num, label, type] of [[r.posts, "post"], [r.followers, "jigar", "followers"], [r.following, "jigar bo‘lgan", "following"]]) {
+    const b = el("button", "stat");
+    b.type = "button";
+    b.append(el("b", "", num), el("span", "", label));
+    if (type) b.onclick = () => open(type);
+    top.append(b);
   }
+
+  const about = el("div", "about");
+  about.append(el("b", "", name));
+  if (u.bio) about.append(el("div", "", u.bio));
+
+  const actions = el("div", "actions");
+  if (r.own) {
+    const edit = el("button", "", "Profilni tahrirlash");
+    edit.onclick = () => {
+      const input = el("input"), save = el("button", "main", "Saqlash");
+      input.type = "text"; input.maxLength = 150; input.value = u.bio || ""; input.placeholder = "O‘zim haqimda";
+      save.onclick = () => drawProfile({ bio: input.value }).catch(e => tg.showAlert(e.message));
+      actions.replaceChildren(input, save);
+    };
+    actions.append(edit);
+  } else {
+    const write = el("button", "", "Xabar yozish");
+    write.onclick = () => { peer = Number(of); peerPhoto = u.photo_url || ""; of = "chat"; load(); window.scrollTo(0, 0); };
+    actions.append(write);
+  }
+  box.append(top, about, actions, list);
 }
 
 call("profile").catch(() => {});
