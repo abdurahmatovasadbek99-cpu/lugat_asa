@@ -64,6 +64,9 @@ html.reels #top{display:none}
 .name::before{content:attr(data-l);width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#e8be5a,#8a6a20);color:#111;display:flex;align-items:center;justify-content:center;text-transform:uppercase}
 .msg{max-width:80%;width:fit-content;margin:4px 0;padding:8px 12px;border-radius:16px;background:#8883;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}
 .msg.my{margin-left:auto;background:var(--ac);color:var(--acfg)}
+.ic{width:24px;height:24px;vertical-align:middle;margin-right:4px}
+.liked .ic{fill:#ed4956;stroke:#ed4956}
+.heart .ic{width:110px;height:110px;fill:#ed4956;stroke:#ed4956}
 </style>
 </head>
 <body>
@@ -104,6 +107,26 @@ function el(tag, cls, text) {
   return e;
 }
 
+const ICONS = {
+  heart: '<path d="M12 20s-8-4.9-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6.1-8 11-8 11z"/>',
+  play: '<path d="M7 5l12 7-12 7z"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  sound: '<path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7"/>',
+  mute: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6"/>',
+  share: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  flag: '<path d="M5 21V4h12l-2 4 2 4H5"/>',
+  block: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>'
+};
+// Tugma ichiga ikonka (va kerak bo‘lsa matn) qo‘yish
+function setIcon(e, name, text = "", label) {
+  e.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+  e.append(String(text));
+  if (label) e.setAttribute("aria-label", label);
+  return e;
+}
+
 const seen = new IntersectionObserver(list => list.forEach(x => {
   if (!x.isIntersecting) return;
   call("view", { post_id: x.target.closest("article").dataset.post }).catch(() => {});
@@ -117,6 +140,64 @@ const auto = new IntersectionObserver(list => list.forEach(x => {
 
 const opened = new Set();
 
+// Izohlar bo‘limi: o‘zgarganda lentaning qolgan qismi joyida qoladi
+function comments(p) {
+  const box = el("div"), rowsBox = el("div");
+  const reload = async () => {
+    const reels = of === "reels";
+    const { posts } = await call("feed", { of: reels ? "" : of, n: reels ? 200 : n });
+    const fresh = posts.find(x => x.id === p.id);
+    if (!fresh) return load();
+    p.comments = fresh.comments;
+    draw();
+  };
+  const draw = () => {
+    const rows = p.comments.sort((x, y) => x.id - y.id).map(c => {
+      const row = el("div", "c"), text = el("span");
+      text.append(el("b", "", c.author + " "), c.body);
+      row.append(text);
+      if (c.mine) {
+        const x = el("button", "x", "✕");
+        x.onclick = () => tg.showConfirm("Izoh o‘chirilsinmi?", async ok => {
+          if (!ok) return;
+          try { await call("uncomment", { comment_id: c.id }); await reload(); }
+          catch (e) { tg.showAlert(e.message); }
+        });
+        row.append(x);
+      }
+      return row;
+    });
+    rowsBox.replaceChildren(...rows);
+    if (rows.length > 2) {
+      const more = el("button", "x");
+      const toggle = () => {
+        const all = opened.has(p.id);
+        rows.slice(0, -2).forEach(r => r.hidden = !all);
+        more.textContent = all ? "Izohlarni yig‘ish" : "Barcha " + rows.length + " ta izohni ko‘rish";
+      };
+      more.onclick = () => { opened.has(p.id) ? opened.delete(p.id) : opened.add(p.id); toggle(); };
+      toggle();
+      rowsBox.prepend(more);
+    }
+  };
+  const add = el("div", "add"), input = el("input"), go = el("button", "", "Yuborish");
+  input.type = "text"; input.placeholder = "Izoh yozing"; input.maxLength = 300;
+  go.onclick = async () => {
+    if (!input.value.trim()) return;
+    go.disabled = true;
+    try {
+      await call("comment", { post_id: p.id, body: input.value });
+      input.value = "";
+      await reload();
+    } catch (e) { tg.showAlert(e.message); }
+    go.disabled = false;
+  };
+  add.append(input, go);
+  draw();
+  box.append(rowsBox, add);
+  return box;
+}
+
 function card(p) {
   const a = el("article");
   const isVideo = p.image_url.endsWith(".mp4");
@@ -124,7 +205,7 @@ function card(p) {
   if (isVideo) { img.src = p.image_url + "#t=0.1"; img.loop = true; img.playsInline = true; img.preload = "metadata"; }
   else { img.loading = "lazy"; img.alt = p.caption || "Rasm"; }
   const like = el("button", "like");
-  const draw = () => like.textContent = (p.liked ? "❤️ " : "🤍 ") + p.likes;
+  const draw = () => { setIcon(like, "heart", p.likes, "Like"); like.classList.toggle("liked", p.liked); };
   draw();
   like.onclick = async () => {
     like.disabled = true;
@@ -145,7 +226,7 @@ function card(p) {
     const now = Date.now();
     if (now - last < 300) {
       clearTimeout(timer); last = 0;
-      const h = el("div", "heart", "❤️"); document.body.append(h); setTimeout(() => h.remove(), 800);
+      const h = setIcon(el("div", "heart"), "heart"); document.body.append(h); setTimeout(() => h.remove(), 800);
       if (!p.liked && !like.disabled) like.click();
       return;
     }
@@ -153,21 +234,21 @@ function card(p) {
     if (isVideo) timer = setTimeout(() => media.paused ? media.play() : media.pause(), 300);
   };
   if (isVideo) {
-    const play = el("button", "like", "▶️"), sound = el("button", "like", "🔊");
+    const play = setIcon(el("button", "like"), "play", "", "Ijro"), sound = setIcon(el("button", "like"), "sound", "", "Ovoz");
     play.onclick = () => media.paused ? media.play() : media.pause();
     sound.onclick = () => { media.muted = !media.muted; };
-    media.onplay = () => play.textContent = "⏸";
-    media.onpause = () => play.textContent = "▶️";
-    media.onvolumechange = () => sound.textContent = media.muted ? "🔇" : "🔊";
+    media.onplay = () => setIcon(play, "pause", "", "To‘xtatish");
+    media.onpause = () => setIcon(play, "play", "", "Ijro");
+    media.onvolumechange = () => setIcon(sound, media.muted ? "mute" : "sound", "", "Ovoz");
     a.append(play, sound);
   }
   seen.observe(a.querySelector("img, video"));
-  const share = el("button", "like", "↗️ Ulashish");
+  const share = setIcon(el("button", "like"), "share", "", "Ulashish");
   share.onclick = () => tg.openTelegramLink("https://t.me/share/url?url=" +
     encodeURIComponent(p.image_url) + "&text=" + encodeURIComponent(p.author + " posti (Asagram)"));
-  a.append(share, el("span", "like", "👁 " + (p.views || 0)));
+  a.append(share, setIcon(el("span", "like"), "eye", p.views || 0, "Ko‘rishlar"));
   if (p.mine) {
-    const del = el("button", "like", "🗑 O‘chirish");
+    const del = setIcon(el("button", "like"), "trash", "", "O‘chirish");
     del.onclick = () => tg.showConfirm("Post o‘chirilsinmi?", async ok => {
       if (!ok) return;
       del.disabled = true;
@@ -177,45 +258,11 @@ function card(p) {
     a.append(del);
   }
   if (p.caption) a.append(el("p", "", p.caption));
-  for (const c of p.comments.sort((x, y) => x.id - y.id)) {
-    const row = el("div", "c"), text = el("span");
-    text.append(el("b", "", c.author + " "), c.body);
-    row.append(text);
-    if (c.mine) {
-      const x = el("button", "x", "✕");
-      x.onclick = () => tg.showConfirm("Izoh o‘chirilsinmi?", async ok => {
-        if (!ok) return;
-        try { await call("uncomment", { comment_id: c.id }); await load(); }
-        catch (e) { tg.showAlert(e.message); }
-      });
-      row.append(x);
-    }
-    a.append(row);
-  }
-  const rows = [...a.querySelectorAll(".c")];
-  if (rows.length > 2) {
-    const more = el("button", "x");
-    const draw = () => {
-      const all = opened.has(p.id);
-      rows.slice(0, -2).forEach(r => r.hidden = !all);
-      more.textContent = all ? "Izohlarni yig‘ish" : "Barcha " + rows.length + " ta izohni ko‘rish";
-    };
-    more.onclick = () => { opened.has(p.id) ? opened.delete(p.id) : opened.add(p.id); draw(); };
-    draw();
-    a.insertBefore(more, rows[0]);
-  }
-  const add = el("div", "add"), input = el("input"), go = el("button", "", "Yuborish");
-  input.type = "text"; input.placeholder = "Izoh yozing"; input.maxLength = 300;
-  go.onclick = async () => {
-    if (!input.value.trim()) return;
-    go.disabled = true;
-    try { await call("comment", { post_id: p.id, body: input.value }); await load(); }
-    catch (e) { go.disabled = false; tg.showAlert(e.message); }
-  };
-  add.append(input, go);
-  a.append(add);
+  a.append(comments(p));
   const btn = (label, fn) => {
     const b = el("button", "x", label);
+    if (label === "Shikoyat") setIcon(b, "flag", label);
+    if (label === "Bloklash") setIcon(b, "block", label);
     b.onclick = async () => {
       b.disabled = true;
       try { await fn(); } catch (e) { tg.showAlert(e.message); }
@@ -223,15 +270,15 @@ function card(p) {
     };
     return b;
   };
-  if (p.reports) a.append(el("p", "", "⚠️ " + p.reports + " ta shikoyat"));
+  if (p.reports) a.append(el("p", "", p.reports + " ta shikoyat"));
   if (!p.own) a.append(
-    btn(p.followed ? "✓ Jigar" : "➕ Jigar bo‘lish", async () => {
+    btn(p.followed ? "✓ Jigar" : "Jigar bo‘lish", async () => {
       await call("follow", { author_id: p.uid, on: !p.followed }); await load();
     }),
-    btn("⚠️ Shikoyat", async () => {
+    btn("Shikoyat", async () => {
       await call("report", { post_id: p.id }); tg.showAlert("Shikoyat yuborildi");
     }));
-  if (p.admin && !p.own) a.append(btn("🚫 Bloklash", async () => {
+  if (p.admin && !p.own) a.append(btn("Bloklash", async () => {
     tg.showConfirm(p.author + " bloklansinmi?", async ok => {
       if (!ok) return;
       try { await call("block", { author_id: p.uid }); tg.showAlert("Bloklandi"); }
@@ -265,11 +312,11 @@ async function drawProfile(data = {}) {
     input.type = "text"; input.maxLength = 150; input.value = u.bio || ""; input.placeholder = "O‘zim haqimda";
     save.onclick = () => drawProfile({ bio: input.value }).catch(e => tg.showAlert(e.message));
     save.className = "main";
-    const edit = el("button", "main", "✏️ Tahrirlash");
+    const edit = el("button", "main", "Tahrirlash");
     edit.onclick = () => edit.replaceWith(input, save);
     box.append(edit);
   } else {
-    const write = el("button", "x", "💬 Yozish");
+    const write = el("button", "x", "Yozish");
     write.onclick = () => { peer = Number(of); of = "chat"; load(); window.scrollTo(0, 0); };
     box.append(write);
   }
@@ -292,11 +339,11 @@ async function showPeople(box, params) {
     pic.onclick = name.onclick = () => { of = u.user_id; load(); window.scrollTo(0, 0); };
     row.append(pic, name);
     if (!u.own) {
-      const b = el("button", "x", u.followed ? "✓ Jigar" : "➕ Jigar bo‘lish");
+      const b = el("button", "x", u.followed ? "✓ Jigar" : "Jigar bo‘lish");
       b.onclick = async () => {
         try {
           await call("follow", { author_id: u.user_id, on: !u.followed });
-          u.followed = !u.followed; b.textContent = u.followed ? "✓ Jigar" : "➕ Jigar bo‘lish";
+          u.followed = !u.followed; b.textContent = u.followed ? "✓ Jigar" : "Jigar bo‘lish";
         } catch (e) { tg.showAlert(e.message); }
       };
       row.append(b);
