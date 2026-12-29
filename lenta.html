@@ -461,6 +461,32 @@ function bubble(m) {
   return d;
 }
 
+// Suhbat menyusi: bloklash va shikoyat
+async function chatMenu(peer) {
+  const send = async (action, data = {}) => {
+    const r = await story(action, { peer, ...data });
+    if (r.ok !== true) throw new Error("Server hali yangilanmagan");
+    return r;
+  };
+  const { blocked } = await send("block_status");
+  tg.showPopup({
+    message: "Shikoyat qilsangiz, oxirgi xabarlari adminga yuboriladi.",
+    buttons: [
+      { id: "block", type: "destructive", text: blocked ? "Blokdan chiqarish" : "Bloklash" },
+      { id: "report", type: "default", text: "Shikoyat" },
+      { type: "cancel" }
+    ]
+  }, async choice => {
+    try {
+      if (choice === "block") {
+        await send("block", { on: !blocked });
+        tg.showAlert(blocked ? "Blokdan chiqarildi" : "Bloklandi");
+      }
+      if (choice === "report") { await send("report"); tg.showAlert("Shikoyat yuborildi"); }
+    } catch (e) { tg.showAlert(e.message); }
+  });
+}
+
 async function drawChat() {
   clearInterval(poll); auto.disconnect();
   document.documentElement.classList.remove("reels");
@@ -479,7 +505,11 @@ async function drawChat() {
     face = el(peerPhoto ? "img" : "i");
     if (peerPhoto) { face.src = peerPhoto; face.alt = ""; }
     who = el("b");
-    head.append(back, face, who);
+    const menu = el("button", "", "⋮");
+    menu.setAttribute("aria-label", "Bloklash yoki shikoyat");
+    menu.style.marginLeft = "auto";
+    menu.onclick = () => chatMenu(id).catch(e => tg.showAlert(e.message));
+    head.append(back, face, who, menu);
     box.prepend(head);
   }
   let shown = "";
@@ -514,7 +544,11 @@ async function drawChat() {
       const text = input.value.trim();
       if (!text || send.disabled) return;
       send.disabled = true;
-      try { await refresh({ body: text }); input.value = ""; } catch (e) { tg.showAlert(e.message); }
+      try { await refresh({ body: text }); input.value = ""; }
+      catch (e) {
+        const s = await story("block_status", { peer: id }).catch(() => ({}));
+        tg.showAlert(s.blocked ? "Siz bu odamni bloklagansiz" : "Xabar yuborilmadi. " + e.message);
+      }
       send.disabled = false;
     };
     input.onkeydown = e => { if (e.key === "Enter") send.click(); };
