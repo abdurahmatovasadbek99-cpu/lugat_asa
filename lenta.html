@@ -84,9 +84,20 @@ article>.x{padding:6px 12px;vertical-align:middle}
 #stories .has i{border-color:#e8be5a}
 #stories button{position:relative}
 #stories .plus{position:absolute;top:44px;right:0;width:22px;height:22px;border-radius:50%;background:#229aef;color:#fff;border:2px solid var(--bg);font:700 18px/18px system-ui}
-#view{position:fixed;inset:0;z-index:10;background:#000;display:flex;align-items:center;justify-content:center}
-#view img,#view video{max-width:100%;max-height:100%;object-fit:contain}
-#view button{position:absolute;top:12px;background:#0008;color:#fff;border-radius:8px;padding:8px 14px}
+#view{position:fixed;inset:0;z-index:10;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:none}
+#view .media{width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+#view .shead{position:absolute;top:0;left:0;right:0;padding:10px 10px 24px;background:linear-gradient(#000a,#0000)}
+#view .bars{display:flex;gap:4px;margin-bottom:10px}
+#view .bars div{flex:1;height:2px;background:#fff5;overflow:hidden;border-radius:2px}
+#view .bars i{display:block;height:100%;width:100%;background:#fff;transform:scaleX(0);transform-origin:left}
+#view .who{display:flex;align-items:center;gap:8px;font-weight:600}
+#view .who img,#view .who span.ph{width:32px;height:32px;border-radius:50%;object-fit:cover;background:#8886;display:flex;align-items:center;justify-content:center}
+#view button{background:none;color:#fff;border:0;font-size:22px;padding:6px 8px}
+#view .who button{margin-left:auto}
+#view .del{position:absolute;bottom:20px;right:14px;font-size:15px;background:#0008;border-radius:20px;padding:8px 16px}
+@keyframes fill{to{transform:scaleX(1)}}
+#stories .has i{position:relative;border:5px solid transparent;background-clip:padding-box;width:68px;height:68px;margin-top:-2px}
+#stories .has i::before{content:"";position:absolute;inset:-5px;border-radius:50%;background:linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7);-webkit-mask:radial-gradient(closest-side,#0000 calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(closest-side,#0000 calc(100% - 3px),#000 calc(100% - 2px))}
 .phead{display:flex;align-items:center;gap:6px;padding:14px 0 8px}
 #prof .phead img,.phead i{flex:none;width:84px;height:84px;margin:0 10px 0 0;border-radius:50%;object-fit:cover}
 .phead i{display:flex;align-items:center;justify-content:center;background:#8884;font:600 32px system-ui}
@@ -576,27 +587,67 @@ async function story(action, data = {}) {
   return json;
 }
 
+let storyUsers = [];
 function showStory(u, i = 0) {
   $("view")?.remove();
-  const s = u.items[i];
-  if (!s) return;
-  const video = s.url.endsWith(".mp4");
-  const view = el("div"), img = el(video ? "video" : "img"), close = el("button", "", "✕");
-  view.id = "view"; img.src = s.url; if (!video) img.alt = u.name + " hikoyasi"; close.style.right = "12px";
-  let timer;
-  const done = () => { clearTimeout(timer); view.remove(); };
-  const next = () => { if (view.isConnected) showStory(u, i + 1); };
-  if (video) { img.playsInline = true; img.onended = next; img.play().catch(() => { img.muted = true; img.play().catch(() => {}); }); }
-  else img.onload = () => { timer = setTimeout(next, 5000); };
-  view.onclick = () => { clearTimeout(timer); showStory(u, i + 1); };
-  close.onclick = e => { e.stopPropagation(); done(); };
-  view.append(img, close);
-  if (s.mine) {
-    const del = el("button", "", "O‘chirish");
-    del.style.left = "12px";
-    del.onclick = async e => {
-      e.stopPropagation(); done();
-      try { await story("delete", { id: s.id }); await drawStories(); } catch (err) { tg.showAlert(err.message); }
+  if (i < 0) i = 0;
+  const item = u.items[i];
+  if (!item) { // bu odam tugadi: keyingisiga o'tish
+    const q = storyUsers.filter(x => x.items.length), next = q[q.indexOf(u) + 1];
+    if (next) showStory(next);
+    return;
+  }
+  const video = item.url.endsWith(".mp4");
+  const view = el("div"), media = el(video ? "video" : "img", "media");
+  view.id = "view";
+  const head = el("div", "shead"), bars = el("div", "bars"), who = el("div", "who");
+  const fills = u.items.map((_, k) => {
+    const track = el("div"), f = el("i");
+    if (k < i) f.style.transform = "scaleX(1)";
+    track.append(f); bars.append(track);
+    return f;
+  });
+  const face = el(u.photo_url ? "img" : "span", u.photo_url ? "" : "ph", u.photo_url ? "" : [...u.name][0]);
+  if (u.photo_url) { face.src = u.photo_url; face.alt = ""; }
+  const close = el("button", "", "✕");
+  close.setAttribute("aria-label", "Yopish");
+  close.onclick = () => view.remove();
+  who.append(face, el("span", "", u.own ? "Hikoyangiz" : u.name), close);
+  head.append(bars, who);
+  view.append(media, head);
+
+  const bar = fills[i], next = () => { if (view.isConnected) showStory(u, i + 1); };
+  const hold = paused => {
+    if (video) paused ? media.pause() : media.play().catch(() => {});
+    else bar.style.animationPlayState = paused ? "paused" : "running";
+  };
+  media.src = item.url;
+  if (video) {
+    media.playsInline = true; media.onended = next;
+    media.ontimeupdate = () => bar.style.transform = "scaleX(" + (media.currentTime / media.duration || 0) + ")";
+    media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
+  } else {
+    media.alt = u.name + " hikoyasi";
+    media.onload = () => bar.style.animation = "fill 5s linear forwards";
+    bar.onanimationend = next;
+  }
+  // Bosib tursa to'xtaydi; qisqa bosish: chapda orqaga, o'ngda oldinga
+  let down = 0;
+  view.onpointerdown = e => { if (e.target.closest("button")) return; down = Date.now(); hold(true); };
+  view.onpointercancel = () => { down = 0; hold(false); };
+  view.onpointerup = e => {
+    if (!down || e.target.closest("button")) return;
+    const long = Date.now() - down > 300;
+    down = 0;
+    if (long) return hold(false);
+    showStory(u, e.clientX < window.innerWidth * 0.3 ? i - 1 : i + 1);
+  };
+  view.oncontextmenu = e => e.preventDefault();
+  if (item.mine) {
+    const del = el("button", "del", "O‘chirish");
+    del.onclick = async () => {
+      view.remove();
+      try { await story("delete", { id: item.id }); await drawStories(); } catch (err) { tg.showAlert(err.message); }
     };
     view.append(del);
   }
@@ -607,6 +658,7 @@ async function drawStories() {
   const box = $("stories");
   try {
     const { users } = await story("list");
+    storyUsers = users;
     const circle = (label, photo, initial, has, onclick) => {
       const b = el("button", has ? "has" : ""), pic = el("i", "", photo ? "" : initial);
       if (photo) pic.style.backgroundImage = "url(" + JSON.stringify(photo) + ")";
