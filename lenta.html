@@ -558,7 +558,7 @@ async function drawChat() {
       try { await refresh({ body: text }); input.value = ""; }
       catch (e) {
         const s = await story("block_status", { peer: id }).catch(() => ({}));
-        tg.showAlert(s.blocked ? "Siz bu odamni bloklagansiz" : "Xabar yuborilmadi. " + e.message);
+        tg.showAlert(s.blocked ? "Siz bu odamni bloklagansiz" : e.message === "Server xatosi" ? "Bu odamga xabar yuborib bo‘lmaydi" : "Xabar yuborilmadi. " + e.message);
       }
       send.disabled = false;
     };
